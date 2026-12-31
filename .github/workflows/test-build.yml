@@ -1,0 +1,81 @@
+# Fork only: builds a signed APK from a test branch and publishes it as a pre-release.
+# It is never marked Latest, so the in-app updater does not offer it to anyone.
+name: Test build
+
+on:
+  push:
+    branches: [ "test/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: test-build
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build a test APK
+    if: github.repository != '2archiver/Hearth'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358 cmake;3.22.1'
+
+      - name: Test, lint and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          base=$(sed -n 's/^phairplay\.versionName=//p' gradle.properties | tr -d ' \r')
+          code=$(( $(date -u +%s) / 60 - 28401120 ))
+          echo "VERSION=${base}-cast.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          ./gradlew :test-runner:test :app:lintGoogletvDebug --stacktrace
+          ./gradlew :app:testGoogletvDebugUnitTest --tests 'com.phairplay.ui.HearthUiTest' --stacktrace
+          ./gradlew :app:assembleGoogletvRelease --stacktrace \
+            -Pphairplay.versionName="${base}-cast.${GITHUB_RUN_NUMBER}" \
+            -Pphairplay.versionCode="$code"
+
+      - name: Check the package and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apk="dist/hearth${VERSION}.apk"
+          cp app/build/outputs/apk/googletv/release/*.apk "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.hearth.tv' versionCode='$CODE'"
+          "$tools/apksigner" verify --print-certs "$apk" | tr -d ':' | tr '[:upper:]' '[:lower:]' \
+            | grep -F 'b9cb7e4b4d5179870e672e850f5d3661f02c248f943dbaf10cd78cd0c047eaae'
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "v${VERSION}" dist/*.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Hearth ${VERSION} (test build)" \
+            --notes "Unofficial test build of the open-on-cast changes. versionCode ${CODE}. Installs over Hearth 4.1."
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            test-runner/build/reports/
+          if-no-files-found: ignore
