@@ -116,6 +116,12 @@
             android:layout_height="wrap_content" android:minHeight="76dp"
             android:layout_marginBottom="8dp" />
 
+        <include layout="@layout/settings_action_row"
+            android:id="@+id/row_open_on_cast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" />
+
 
         <include layout="@layout/settings_section_header"
             android:id="@+id/header_developer"

@@ -14,6 +14,8 @@
     FOREGROUND_SERVICE          — required for persistent background receiver service (Android 9+)
     FOREGROUND_SERVICE_CONNECTED_DEVICE — required for connectedDevice foreground service type (Android 14+)
     RECEIVE_BOOT_COMPLETED      — required for "start on boot" feature
+    SYSTEM_ALERT_WINDOW         — optional special access: Android 10+ only lets Hearth open itself
+                                  for an incoming cast when it is granted. No overlay is drawn.
 
     Explicitly NOT requested:
     - Wi-Fi Direct / location / NEARBY_WIFI_DEVICES — these existed only for the Miracast
@@ -39,6 +41,9 @@
 
     <!-- Start on boot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Open the picture when a cast starts in the background (granted by the user in Settings) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Foreground service notification (Android 13+ requires runtime grant) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -74,6 +74,11 @@
     <string name="setting_mirror_audio">Spiegel-Audio</string>
     <string name="setting_mirror_audio_subtitle">Den Ton des Macs beim Spiegeln wiedergeben</string>
     <string name="setting_start_on_boot">Beim Starten automatisch starten</string>
+    <string name="setting_open_on_cast">Beim Streamen öffnen</string>
+    <string name="setting_open_on_cast_subtitle">Hearth zeigt das Bild auch, wenn du vom Startbildschirm des TVs aus streamst. Erlaube auf der nächsten Seite „Über anderen Apps einblenden“ für Hearth.</string>
+    <string name="setting_open_on_cast_allowed">Erlaubt. Hearth öffnet sich bei Video oder Bildschirmsynchronisierung selbst.</string>
+    <!-- %1$s = package name -->
+    <string name="setting_open_on_cast_adb">Dieser TV hat keine Seite für diese Berechtigung. Du kannst sie am Computer per ADB erlauben:\n\nadb shell appops set %1$s SYSTEM_ALERT_WINDOW allow</string>
     <string name="setting_debug_overlay">Debug-Overlay</string>
     <string name="setting_debug_overlay_subtitle">FPS und Latenz auf dem Streaming-Bildschirm anzeigen</string>
     <string name="setting_version">Version</string>

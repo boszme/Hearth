@@ -115,6 +115,57 @@ class MirrorStreamPacingTest {
         assertEquals(0, queue.snapshot().frames)
     }
 
+    /** The screen can take seconds to open; the frames behind the held keyframe must survive it. */
+    @Test
+    fun `a hold keeps the chain until the decoder has caught up`() {
+        val queue = BoundedMirrorFrameQueue(maxFrames = 3, maxBytes = 1024, maxAgeNanos = SECOND / 2)
+        val start = System.nanoTime() - 3 * SECOND
+        assertTrue(queue.offer(timed(start, isKeyframe = true), nowNanos = start))
+        assertTrue(queue.take(timeoutMillis = 0L, nowNanos = start)!!.isRecoveryPoint)
+
+        queue.beginHold()
+        repeat(20) { index ->
+            val at = start + (index + 1) * (SECOND / 10)
+            assertTrue(queue.offer(timed(at, isKeyframe = false), nowNanos = at))
+        }
+        queue.endHold(surfaceReady = true)
+
+        repeat(20) { assertTrue(queue.take(timeoutMillis = 0L) != null) }
+        val snapshot = queue.snapshot()
+        assertEquals(0L, snapshot.droppedFrames)
+        assertFalse(snapshot.awaitingRecoveryPoint)
+
+        // Caught up: the live bounds are back.
+        val late = System.nanoTime()
+        assertTrue(queue.offer(timed(late, isKeyframe = false), nowNanos = late))
+        assertFalse(queue.offer(timed(late + SECOND, isKeyframe = false), nowNanos = late + SECOND))
+    }
+
+    @Test
+    fun `a hold without a surface returns to the live bounds`() {
+        val queue = BoundedMirrorFrameQueue(maxFrames = 3, maxBytes = 1024, maxAgeNanos = SECOND / 2)
+        val start = System.nanoTime() - 3 * SECOND
+        assertTrue(queue.offer(timed(start, isKeyframe = true), nowNanos = start))
+        queue.beginHold()
+        assertTrue(queue.offer(timed(start + SECOND, isKeyframe = false), nowNanos = start + SECOND))
+        queue.endHold(surfaceReady = false)
+
+        assertEquals(null, queue.take(timeoutMillis = 0L))
+        assertTrue(queue.snapshot().awaitingRecoveryPoint)
+    }
+
+    @Test
+    fun `a hold still enforces the byte limit`() {
+        val queue = BoundedMirrorFrameQueue(maxFrames = 3, maxBytes = 4, maxAgeNanos = SECOND)
+        queue.beginHold()
+        assertTrue(queue.offer(frame(4, true, config()), nowNanos = 1L))
+        assertFalse(queue.offer(frame(2, false, null), nowNanos = 2L))
+        assertTrue(queue.snapshot().awaitingRecoveryPoint)
+    }
+
+    private fun timed(arrivalNanos: Long, isKeyframe: Boolean) =
+        frame(1, isKeyframe, if (isKeyframe) config() else null).copy(arrivalNanos = arrivalNanos)
+
     private fun config() = MirrorCodecConfig(byteArrayOf(0x67), byteArrayOf(0x68))
 
     private fun frame(
@@ -128,4 +179,8 @@ class MirrorStreamPacingTest {
         codecConfig = config,
         isKeyframe = isKeyframe,
     )
+
+    private companion object {
+        const val SECOND = 1_000_000_000L
+    }
 }

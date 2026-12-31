@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity() {
             isBound = true
             Timber.d("MainActivity: bound to PhairPlayService")
             service?.setVideoSurfaceProvider { getVideoSurface() }
+            service?.setUiVisible(true)
             observeOverlayState()
         }
 
@@ -140,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         remoteTransport.cancel()
         playbackControls.hideAll()
         service?.setVideoSurfaceProvider { null }
+        service?.setUiVisible(false)
         if (isBound) {
             unbindService(serviceConnection)
             isBound = false

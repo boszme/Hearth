@@ -207,6 +207,12 @@ class HearthUiTest {
         activityRow.addFocusables(activityFocusables, View.FOCUS_FORWARD, View.FOCUSABLES_ALL)
         assertEquals("The activity row should expose exactly one focus target", 1, activityFocusables.size)
 
+        val castRow = root.findViewById<View>(R.id.row_open_on_cast)
+        castRow.label(R.id.text_action_row_label, "Open when casting starts")
+        val castFocusables = ArrayList<View>()
+        castRow.addFocusables(castFocusables, View.FOCUS_FORWARD, View.FOCUSABLES_ALL)
+        assertEquals("The open-on-cast row should expose exactly one focus target", 1, castFocusables.size)
+
         root.findViewById<View>(R.id.row_display_name).requestFocusFromTouch()
         render(root, "settings-wine")
         val rowsInOrder = listOf(R.id.row_display_name, R.id.row_force_high_res, R.id.row_activity_log,

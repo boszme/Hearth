@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.phairplay.MainActivity
 import com.phairplay.R
@@ -88,6 +89,10 @@ class PhairPlayService : Service() {
     private val receiverCommandGate = ReceiverLifecycleGate()
     private val receiverCallbackGate = ReceiverLifecycleGate()
     private val playbackStopGate = PlaybackStopGate()
+    private val castScreenGate = CastScreenGate()
+
+    /** True while MainActivity is started and bound; written on the main thread. */
+    @Volatile private var uiVisible = false
     @Volatile private var destroyed = false
 
     // Observable state — Activities and Fragments observe this via the binder
@@ -341,6 +346,48 @@ class PhairPlayService : Service() {
         videoSurfaceProvider = provider
     }
 
+    /** Called by [MainActivity] when it binds (true) and when it stops (false). */
+    internal fun setUiVisible(visible: Boolean) {
+        uiVisible = visible
+    }
+
+    /**
+     * Brings [MainActivity] to the front when a video session starts while Hearth is in the
+     * background, so its Surface exists before the mirror decoder stops waiting for one.
+     *
+     * Android 10+ blocks this start unless the user granted "Display over other apps". Without
+     * the grant the session behaves as before, and the activity log says what is missing.
+     */
+    private fun openScreenForVideo() {
+        when (castScreenGate.onVideoStarting(uiVisible, Settings.canDrawOverlays(this))) {
+            CastScreenGate.Action.NONE -> Unit
+            CastScreenGate.Action.NEEDS_PERMISSION -> ActivityLog.record(
+                Severity.WARNING, SUBSYSTEM,
+                "Video started while Hearth was in the background",
+                details = "allow Display over other apps so Hearth can open by itself",
+            )
+            CastScreenGate.Action.OPEN -> {
+                val intent = Intent(this, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                try {
+                    startActivity(intent)
+                    ActivityLog.record(Severity.INFO, SUBSYSTEM, "Opening Hearth for incoming video")
+                } catch (error: Exception) {
+                    // The cast itself is fine; only the automatic opening failed.
+                    Logger.w("Could not open Hearth for a cast (${error.javaClass.simpleName})")
+                    ActivityLog.record(
+                        Severity.WARNING, SUBSYSTEM,
+                        "Could not open Hearth for incoming video",
+                        cause = error,
+                    )
+                }
+            }
+        }
+    }
+
     /**
      * Sends a DACP transport command (TV remote → AirPlay sender), e.g. play/pause or skip what the
      * Mac/iPhone is streaming. Bound Activities call this from media-key events. No-op if no AirPlay
@@ -395,6 +442,7 @@ class PhairPlayService : Service() {
                     _photoFrame.value = null
                     _nowPlaying.value = null
                     mirroring = false
+                    castScreenGate.onSessionEnded()
                     endStatsSession(com.phairplay.airplay.StreamStats.SOURCE_AIRPLAY)
                     updateNotification(isRunning = true)
                 }
@@ -500,6 +548,7 @@ class PhairPlayService : Service() {
         _photoFrame.value = null
         _nowPlaying.value = null
         mirroring = false
+        castScreenGate.onSessionEnded()
         refreshUpdateInstallSafety()
         endStatsSession(com.phairplay.airplay.StreamStats.SOURCE_AIRPLAY)
         updateNotification(isRunning = false)
@@ -650,6 +699,7 @@ class PhairPlayService : Service() {
                         it == com.phairplay.airplay.AirPlayPlaybackState.DISCONNECTED
                     }
                     _airPlayPlaybackFailure.value = failure
+                    if (state == com.phairplay.airplay.AirPlayPlaybackState.LOADING) openScreenForVideo()
                     if (failure != null) {
                         // ERROR = this /play operation failed. The stage and detail are already
                         // URL-free (AirPlayPlaybackFailures.classify), so this is safe to export.
@@ -673,6 +723,7 @@ class PhairPlayService : Service() {
             onMirroringChanged = { active ->
                 withCurrentAirPlayReceiver(receiver, callbackTicket, publishDuringPlaybackStop = !active) {
                     mirroring = active
+                    if (active) openScreenForVideo()
                     _appleCastingState.value = when {
                         active -> ProtocolState.CONNECTED
                         _airPlayState.value == ProtocolState.ERROR -> ProtocolState.ERROR
@@ -716,6 +767,7 @@ class PhairPlayService : Service() {
                                 _airPlayPlaybackFailure.value = null
                             }
                             _activeConnection.value = null
+                            castScreenGate.onSessionEnded()
                             endStatsSession(com.phairplay.airplay.StreamStats.SOURCE_AIRPLAY)
                             castWifiLock.release()
                             updateNotification(

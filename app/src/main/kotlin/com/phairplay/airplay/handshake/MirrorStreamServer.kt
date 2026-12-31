@@ -515,6 +515,19 @@ class MirrorStreamServer(
 
     /** Waits briefly for the display Surface, not to pace or delay frames. */
     private fun awaitSurface(): Surface? {
+        // Opening Hearth from the background can take seconds; keep the frames behind the keyframe
+        // the decoder thread is holding, or the picture would resume from a broken reference chain.
+        frameQueue.beginHold()
+        var surface: Surface? = null
+        try {
+            surface = pollSurface()
+            return surface
+        } finally {
+            frameQueue.endHold(surfaceReady = surface != null)
+        }
+    }
+
+    private fun pollSurface(): Surface? {
         repeat(SURFACE_WAIT_TRIES) {
             if (!running) return null
             surfaceProvider()?.let { return it }

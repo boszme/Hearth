@@ -36,6 +36,17 @@
 
 ---
 
+## Sound but no picture when I cast from the TV's home screen
+
+The picture needs Hearth on screen, and Android only lets Hearth open itself with your permission.
+
+- Open **Settings → Open when casting starts** and turn on *Display over other apps* for Hearth.
+- If your TV has no such screen, allow it from a computer:
+  `adb shell appops set com.hearth.tv SYSTEM_ALERT_WINDOW allow`
+- Without the permission, open Hearth before you start casting video or mirroring.
+
+---
+
 ## The name I set in Settings doesn't show up on my iPhone
 
 The name a sender shows is the last thing it was told, and it is told the name **three** ways —

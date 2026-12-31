@@ -45,6 +45,7 @@ class SettingsFragment : Fragment() {
     private lateinit var rowAirPlay: View
     private lateinit var rowMirrorAudio: View
     private lateinit var rowStartOnBoot: View
+    private lateinit var rowOpenOnCast: View
     private lateinit var rowDebugOverlay: View
     private lateinit var rowActivityLog: View
     private lateinit var rowForceHighRes: View
@@ -76,6 +77,7 @@ class SettingsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         updates?.refresh()
+        refreshOpenOnCast() // the user may be coming back from Android's permission screen
     }
 
     private fun bindViews(view: View) {
@@ -92,6 +94,7 @@ class SettingsFragment : Fragment() {
         rowAirPlay          = view.findViewById(R.id.row_airplay)
         rowMirrorAudio      = view.findViewById(R.id.row_mirror_audio)
         rowStartOnBoot      = view.findViewById(R.id.row_start_on_boot)
+        rowOpenOnCast       = view.findViewById(R.id.row_open_on_cast)
         rowDebugOverlay     = view.findViewById(R.id.row_debug_overlay)
         rowActivityLog      = view.findViewById(R.id.row_activity_log)
         rowForceHighRes     = view.findViewById(R.id.row_force_high_res)
@@ -126,8 +129,23 @@ class SettingsFragment : Fragment() {
         configureToggleRow(rowAutoInstallUpdates,  R.string.setting_auto_install_updates,
             R.string.setting_auto_install_updates_subtitle)
 
+        refreshOpenOnCast()
+
         textVersionValue.text = getString(
             R.string.update_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE
+        )
+    }
+
+    /** Android owns this grant, so the row shows its state instead of storing a preference. */
+    private fun refreshOpenOnCast() {
+        configureToggleRow(
+            rowOpenOnCast,
+            R.string.setting_open_on_cast,
+            if (CastScreenAccess.isGranted(requireContext())) {
+                R.string.setting_open_on_cast_allowed
+            } else {
+                R.string.setting_open_on_cast_subtitle
+            },
         )
     }
 
@@ -182,6 +200,8 @@ class SettingsFragment : Fragment() {
         // Diagnostics live here, not on the playback screen: the overlay stays a compact readout
         // and the full history stays one D-pad press away from Settings.
         rowActivityLog.setOnClickListener { ActivityLogDialog.show(requireContext()) }
+
+        rowOpenOnCast.setOnClickListener { CastScreenAccess.request(requireContext()) }
 
         setToggleListener(rowAirPlay)      { enabled -> saveAndRestart { it.copy(airPlayEnabled = enabled) } }
         setToggleListener(rowMirrorAudio)  { enabled -> saveAndRestart { it.copy(mirrorAudioEnabled = enabled) } }

@@ -167,13 +167,18 @@ internal class BoundedMirrorFrameQueue(
     private val maxFrames: Int = DEFAULT_MAX_FRAMES,
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
     private val maxAgeNanos: Long = DEFAULT_MAX_AGE_NANOS,
+    private val maxHeldFrames: Int = DEFAULT_MAX_HELD_FRAMES,
+    private val maxHeldAgeNanos: Long = DEFAULT_MAX_HELD_AGE_NANOS,
 ) {
+    private enum class Hold { OFF, WAITING, DRAINING }
+
     private val lock = Object()
     private val frames = ArrayDeque<MirrorQueuedFrame>()
     private var queuedBytes = 0L
     private var awaitingRecoveryPoint = true
     private var droppedFrames = 0L
     private var overflows = 0L
+    private var hold = Hold.OFF
 
     init {
         require(maxFrames > 0) { "frame limit must be positive" }
@@ -233,12 +238,30 @@ internal class BoundedMirrorFrameQueue(
             val frame = frames.pollFirst() ?: return null
             queuedBytes -= frame.byteSize
             queuedBytes = queuedBytes.coerceAtLeast(0L)
+            // Caught up after a hold: the normal live-latency bounds apply again.
+            if (hold == Hold.DRAINING && !exceeds(maxFrames, maxAgeNanos, System.nanoTime())) hold = Hold.OFF
             return frame
         }
     }
 
+    /**
+     * Keeps frames while the decoder waits for the TV's Surface. The keyframe it holds is useless
+     * if the predicted frames behind it age out, and the sender may not send another for minutes.
+     * The byte limit stays in force. Call [endHold] once the wait is over.
+     */
+    fun beginHold() = synchronized(lock) { hold = Hold.WAITING }
+
+    /**
+     * The wait is over. With a Surface the backlog stays until the decoder has caught up;
+     * without one the normal bounds return at once.
+     */
+    fun endHold(surfaceReady: Boolean) = synchronized(lock) {
+        hold = if (surfaceReady && hold != Hold.OFF) Hold.DRAINING else Hold.OFF
+    }
+
     /** Clears any encoded dependency chain after decoder input loss or surface replacement. */
     fun requireRecoveryPoint() = synchronized(lock) {
+        if (hold == Hold.DRAINING) hold = Hold.OFF
         clearFrames(countAsDropped = true)
         awaitingRecoveryPoint = true
     }
@@ -271,9 +294,18 @@ internal class BoundedMirrorFrameQueue(
     }
 
     private fun isOverBound(nowNanos: Long): Boolean {
-        if (frames.size > maxFrames || queuedBytes > maxBytes) return true
+        if (queuedBytes > maxBytes) return true
+        return if (hold == Hold.OFF) {
+            exceeds(maxFrames, maxAgeNanos, nowNanos)
+        } else {
+            exceeds(maxHeldFrames, maxHeldAgeNanos, nowNanos)
+        }
+    }
+
+    private fun exceeds(frameLimit: Int, ageLimitNanos: Long, nowNanos: Long): Boolean {
+        if (frames.size > frameLimit) return true
         val oldest = frames.peekFirst() ?: return false
-        return (nowNanos - oldest.arrivalNanos).coerceAtLeast(0L) > maxAgeNanos
+        return (nowNanos - oldest.arrivalNanos).coerceAtLeast(0L) > ageLimitNanos
     }
 
     /** Drop the incomplete prefix before the freshest recovery point. */
@@ -310,6 +342,10 @@ internal class BoundedMirrorFrameQueue(
         const val DEFAULT_MAX_FRAMES = 30
         const val DEFAULT_MAX_BYTES = 16L * 1024L * 1024L
         const val DEFAULT_MAX_AGE_NANOS = 500_000_000L
+
+        /** Covers MirrorStreamServer's 5 s Surface wait at 60 fps, plus time to catch up. */
+        const val DEFAULT_MAX_HELD_FRAMES = 480
+        const val DEFAULT_MAX_HELD_AGE_NANOS = 8_000_000_000L
         private const val NANOS_PER_MILLISECOND = 1_000_000L
     }
 }
