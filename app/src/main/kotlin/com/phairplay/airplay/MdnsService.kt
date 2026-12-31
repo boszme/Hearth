@@ -293,7 +293,7 @@ class MdnsService(
      * @param displayName The device name portion of the RAOP service name.
      */
     private fun registerRaopService(displayName: String) {
-        val macHex = NetworkUtils.getMacAddress().replace(":", "").uppercase()
+        val macHex = NetworkUtils.getDeviceId(context).replace(":", "").uppercase()
 
         val serviceInfo = NsdServiceInfo().apply {
             // The MAC prefix eats 13 of the 63 bytes a DNS-SD name may use, so the display

@@ -18,7 +18,7 @@ import java.util.UUID
  *
  * Example:
  *   val name = NetworkUtils.getDeviceName(context)   // "My Android TV"
- *   val mac  = NetworkUtils.getMacAddress()           // "aa:bb:cc:dd:ee:ff"
+ *   val mac  = NetworkUtils.getDeviceId(context)      // "02:1f:…", stable for this install
  *   val uuid = NetworkUtils.getPersistentUuid(context) // stable UUID per device
  */
 object NetworkUtils {
@@ -66,12 +66,10 @@ object NetworkUtils {
      * with no IPv4 address is skipped in the first pass, because a down interface still
      * reports a hardware address.
      *
-     * NOTE: On Android 10+, direct MAC access is restricted. We use NetworkInterface
-     * instead of WifiManager.getConnectionInfo() which is deprecated.
-     *
-     * @return MAC address in "aa:bb:cc:dd:ee:ff" format (lowercase, colon-separated).
+     * @return MAC address in "aa:bb:cc:dd:ee:ff" format, or null when Android withholds it, which
+     *   Android 11+ does for apps like this one.
      */
-    fun getMacAddress(): String {
+    private fun getHardwareAddress(): String? {
         return try {
             val interfaces = NetworkInterface.getNetworkInterfaces()?.toList() ?: emptyList()
             val candidates = interfaces.filter {
@@ -88,9 +86,8 @@ object NetworkUtils {
                 ?: ranked.firstOrNull()
             withAddress?.hardwareAddress
                 ?.joinToString(":") { byte -> "%02x".format(byte) }
-                ?: FALLBACK_MAC_ADDRESS
         } catch (e: Exception) {
-            FALLBACK_MAC_ADDRESS
+            null
         }
     }
 
@@ -100,7 +97,7 @@ object NetworkUtils {
      * Used for the address shown under the AirPlay card — "Advertising on Ethernet ·
      * 192.168.1.42" is what tells a wired TV's owner that the advertisement really is on the
      * network the iPhone is joined to — and for the Home screen's network summary. Ethernet is
-     * preferred over Wi-Fi for the same stability reason as [getMacAddress].
+     * preferred over Wi-Fi for the same stability reason as [getDeviceId].
      */
     fun getLocalIpAddress(): String? {
         return try {
@@ -219,6 +216,24 @@ object NetworkUtils {
         }
 
     /**
+     * The receiver's `deviceid`: the hardware address, or a random one kept for this install.
+     *
+     * WHY: every TV that withholds its address used to advertise the same placeholder, so two
+     * Hearth receivers on one network claimed one identity and shared a pairing record on the
+     * sender. The generated address has the "locally administered" bit set, so it cannot belong
+     * to real hardware.
+     *
+     * @return MAC-style id in "aa:bb:cc:dd:ee:ff" format (lowercase, colon-separated).
+     */
+    @Synchronized
+    fun getDeviceId(context: Context): String {
+        getHardwareAddress()?.let { return it }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString(PREF_KEY_DEVICE_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
+        return LocalDeviceId.generate().also { prefs.edit().putString(PREF_KEY_DEVICE_ID, it).apply() }
+    }
+
+    /**
      * Returns a stable, device-specific UUID for use in AirPlay's `pi` TXT record.
      *
      * WHY: macOS uses the `pi` (persistent identifier) to recognize a receiver
@@ -256,9 +271,9 @@ object NetworkUtils {
     // Constants
     // NOTE: the device-name fallback lives in MdnsNames.DEFAULT_DISPLAY_NAME so that every
     // place that needs "the name we show when nothing is configured" agrees on one value.
-    private const val FALLBACK_MAC_ADDRESS = "aa:bb:cc:dd:ee:ff"
     /** What Android reports instead of an SSID when it is not allowed to know it. */
     private const val UNKNOWN_SSID = "<unknown ssid>"
     private const val PREFS_NAME = "phairplay_prefs"
+    private const val PREF_KEY_DEVICE_ID = "hearth_device_id"
     private const val PREF_KEY_DEVICE_UUID = "phairplay_device_uuid"
 }

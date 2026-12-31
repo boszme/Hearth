@@ -13,7 +13,7 @@ class MirrorCapabilitiesTest {
         mockkObject(NetworkUtils)
         mockkObject(PairingKeys.Companion)
         try {
-            every { NetworkUtils.getMacAddress() } returns "02:00:00:00:00:01"
+            every { NetworkUtils.getDeviceId(context) } returns "02:00:00:00:00:01"
             every { NetworkUtils.getPersistentUuid(context) } returns "receiver-test"
             every { PairingKeys.get(context) } returns PairingKeys.create(ByteArray(32))
             val info = PlistCodec.decode(InfoResponder.build(context))

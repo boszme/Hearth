@@ -117,7 +117,7 @@ object AirPlayIdentity {
      * connecting to, and how to pair with it.
      */
     fun airPlayTxt(context: Context): Map<String, String> = linkedMapOf(
-        "deviceid" to NetworkUtils.getMacAddress(),
+        "deviceid" to NetworkUtils.getDeviceId(context),
         "features" to FEATURES_TXT,
         "flags" to FLAGS,
         "model" to MODEL,
