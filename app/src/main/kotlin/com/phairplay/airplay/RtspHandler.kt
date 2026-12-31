@@ -1208,7 +1208,7 @@ playbackState !in setOf(AirPlayPlaybackState.FAILED, AirPlayPlaybackState.STOPPE
         // video sender that sees a different model or feature set here than it read while
         // browsing is entitled to walk away, and this used to answer AppleTV5,3/0x1E5A7FFFF7.
         // Includes macAddress, osBuildVersion, and vv matching UxPlay's http_handler_server_info.
-        val mac = com.phairplay.util.NetworkUtils.getMacAddress()
+        val mac = com.phairplay.util.NetworkUtils.getDeviceId(context)
         val info = mapOf(
             "deviceid" to mac,
             "macAddress" to mac,

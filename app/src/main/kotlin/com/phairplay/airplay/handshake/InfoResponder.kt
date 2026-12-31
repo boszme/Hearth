@@ -84,7 +84,7 @@ object InfoResponder {
         height: Int = 1080,
         initialVolume: Double = 0.0,
     ): ByteArray {
-        val mac = com.phairplay.util.NetworkUtils.getMacAddress()
+        val mac = com.phairplay.util.NetworkUtils.getDeviceId(context)
         val info = mapOf(
             "ID" to mac,
             "deviceID" to mac,

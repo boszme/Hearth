@@ -102,20 +102,21 @@ class NetworkUtilsTest {
     }
 
     /**
-     * Test: getMacAddress returns a string in valid MAC address format.
+     * Test: getDeviceId returns a string in valid MAC address format.
      *
-     * NOTE: In the JVM test environment, NetworkInterface returns the host's real
-     * network interfaces. If none have a hardware address, the fallback
-     * "aa:bb:cc:dd:ee:ff" is returned — which also satisfies the format check.
+     * NOTE: In the JVM test environment, NetworkInterface returns the host's real network
+     * interfaces. If none have a hardware address, a generated one is returned, which also
+     * satisfies the format check.
      */
     @Test
-    fun `getMacAddress returns a valid MAC address format`() {
-        val mac = NetworkUtils.getMacAddress()
+    fun `getDeviceId returns a valid MAC address format`() {
+        every { mockContext.getSharedPreferences(any(), any()).getString(any(), any()) } returns null
 
-        assertNotNull("MAC address should not be null", mac)
+        val id = NetworkUtils.getDeviceId(mockContext)
+
         assertTrue(
-            "MAC address should match format xx:xx:xx:xx:xx:xx but was: $mac",
-            mac.matches(Regex("[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}"))
+            "Device id should match format xx:xx:xx:xx:xx:xx but was: $id",
+            id.matches(Regex("([0-9a-f]{2}:){5}[0-9a-f]{2}"))
         )
     }
 }
