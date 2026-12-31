@@ -96,6 +96,7 @@
 
             - launchMode="singleTop": prevents duplicate instances when
               the user launches the app again while it's running
+            - turnScreenOn: when a cast opens Hearth while the TV device sleeps, wake the display
             - screenOrientation="landscape": TV apps are always landscape
             - configChanges: handle orientation/screen size changes ourselves
               to avoid destroying the RTSP session on a config change
@@ -104,6 +105,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:turnScreenOn="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.PhairPlay.Fullscreen">
