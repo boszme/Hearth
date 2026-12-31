@@ -8,6 +8,7 @@ import com.dd.plist.NSNumber
 import com.dd.plist.NSObject
 import com.dd.plist.NSString
 import com.dd.plist.PropertyListParser
+import com.phairplay.airplay.NowPlayingUpdate
 
 /**
  * PlistCodec — encodes/decodes Apple binary property lists ("bplist00") used throughout
@@ -18,6 +19,9 @@ import com.dd.plist.PropertyListParser
  * ordinary types instead of NSObject everywhere.
  */
 object PlistCodec {
+
+    /** The largest body any caller accepts: now-playing updates carry artwork. */
+    const val MAX_BYTES = NowPlayingUpdate.MAX_BODY_BYTES
 
     /** Encodes a map to a binary plist. The result begins with the ASCII magic "bplist00". */
     fun encode(map: Map<String, Any?>): ByteArray =
@@ -32,12 +36,24 @@ object PlistCodec {
 
     /**
      * Decodes a binary (or XML) plist into a String-keyed map.
-     * @throws IllegalArgumentException if the root element is not a dictionary.
+     *
+     * The body comes from the network. A small but deeply nested plist overflows the stack, and
+     * StackOverflowError is an Error, so it slips past `catch (e: Exception)` in the request
+     * handler. Every parse failure is therefore reported as one exception type.
+     *
+     * @throws IllegalArgumentException if [bytes] is too large, malformed or not a dictionary.
      */
     fun decode(bytes: ByteArray): Map<String, Any?> {
-        val root = PropertyListParser.parse(bytes)
+        require(bytes.size <= MAX_BYTES) { "plist is too large (${bytes.size} B)" }
+        val decoded = try {
+            fromNs(PropertyListParser.parse(bytes))
+        } catch (error: StackOverflowError) {
+            throw IllegalArgumentException("plist is nested too deeply", error)
+        } catch (error: Exception) {
+            throw IllegalArgumentException("plist could not be parsed", error)
+        }
         @Suppress("UNCHECKED_CAST")
-        return (fromNs(root) as? Map<String, Any?>)
+        return (decoded as? Map<String, Any?>)
             ?: throw IllegalArgumentException("plist root is not a dictionary")
     }
 
